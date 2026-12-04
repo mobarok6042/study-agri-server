@@ -10,6 +10,21 @@ export const db = mongoClient.db(process.env.MONGODB_DB);
 // Farm data (farms, animals, rations, ingredients, meals) lives in its own database.
 export const farmsDb = mongoClient.db(process.env.FARMS_DB || "farms");
 
+// On Vercel the function instance is reused between requests and can be frozen in between,
+// so the MongoDB connection may be closed when the next request arrives. Every request
+// awaits this first: it connects once, shares one attempt between concurrent requests,
+// and reconnects whenever the client is no longer connected.
+let connecting = null;
+export function ensureMongoConnected() {
+  if (mongoClient.topology?.isConnected()) return Promise.resolve();
+  if (!connecting) {
+    connecting = mongoClient.connect().finally(() => {
+      connecting = null;
+    });
+  }
+  return connecting;
+}
+
 // Better Auth creates and uses these MongoDB collections automatically:
 // "user", "session", "account", "verification".
 export const auth = betterAuth({
@@ -17,7 +32,8 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: mongodbAdapter(db, { client: mongoClient, transaction: false }),
-  trustedOrigins: [process.env.CLIENT_ORIGIN],
+  // CLIENT_ORIGIN may list several origins separated by commas (e.g. the custom domain and www).
+  trustedOrigins: process.env.CLIENT_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean),
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

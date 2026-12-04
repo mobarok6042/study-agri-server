@@ -1,0 +1,33 @@
+# Render Blueprint for the Express + Better Auth API.
+# Create it in Render: New > Blueprint, then connect this repository.
+# Secrets are marked sync: false, so Render asks for them in the dashboard and they are never stored in git.
+services:
+  - type: web
+    name: study-agri-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: user
+      - key: FARMS_DB
+        value: farms
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      # Public URL of the client site. Auth is proxied through it, so this is the client's URL, not the API's.
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: IMGBB_API_KEY
+        sync: false
