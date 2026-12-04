@@ -5,7 +5,10 @@ import { MongoClient } from "mongodb";
 
 // One MongoDB client shared by the whole server.
 export const mongoClient = new MongoClient(process.env.MONGODB_URI);
+// Sign-in data (user, session, account) lives in MONGODB_DB ("user").
 export const db = mongoClient.db(process.env.MONGODB_DB);
+// Farm data (farms, animals, rations, ingredients, meals) lives in its own database.
+export const farmsDb = mongoClient.db(process.env.FARMS_DB || "farms");
 
 // Better Auth creates and uses these MongoDB collections automatically:
 // "user", "session", "account", "verification".
