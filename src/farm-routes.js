@@ -444,7 +444,7 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
         fodderCost: round2(dayFodder),
         extra: DAILY_EXTRA_COST,
         total: round2(dayFood + dayFodder + DAILY_EXTRA_COST),
-        totalSoFar: round2(foodCost + fodderCost + DAILY_EXTRA_COST * days),
+        totalSoFar: round2(buyingPrice + foodCost + fodderCost + DAILY_EXTRA_COST * days),
       });
     }
   }
@@ -466,8 +466,8 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
       foodCost: round2(foodCost),
       fodderCost: round2(fodderCost),
       extraCost,
-      // Total cost = food cost + extra cost + fodder cost. The buying price is not part of it.
-      totalCost: round2(foodCost + fodderCost + extraCost),
+      // Total cost = every cost: buying price + food + fodder + extra. Food and fodder never overlap.
+      totalCost: round2(buyingPrice + foodCost + fodderCost + extraCost),
       extraPerDay: DAILY_EXTRA_COST,
       foodPerDay: round2(dailyFood),
       fodderPerDay: round2(dailyFodder),
