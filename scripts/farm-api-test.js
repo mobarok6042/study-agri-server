@@ -177,7 +177,10 @@ const today = new Date(new Date().getFullYear(), new Date().getMonth(), new Date
 const expectedDays = Math.round((today - new Date(2026, 10, 20)) / dayMs) + 1;
 check("days farming counted from the buying day", r.data.summary.daysOnFeed === expectedDays, `days ${r.data.summary.daysOnFeed}, expected ${expectedDays}`);
 check("daily table has one row per day on feed", r.data.daily?.length === r.data.summary.daysOnFeed, `rows ${r.data.daily?.length}`);
-check("current weight shown", r.data.summary.currentWeight === 30);
+const periodDays = (r.data.periods ?? []).reduce((sum, p) => sum + p.days, 0);
+check("cost record covers every day on feed", periodDays === r.data.summary.daysOnFeed, `days ${periodDays}`);
+check("cost record starts on the buying date", r.data.periods?.[0]?.from === r.data.daily?.[0]?.date, `from ${r.data.periods?.[0]?.from}`);
+check("cost record ends with the total cost", Math.abs((r.data.periods?.at(-1)?.totalTillDate ?? 0) - r.data.summary.totalCost) < 0.05, `last ${r.data.periods?.at(-1)?.totalTillDate} vs ${r.data.summary.totalCost}`);check("current weight shown", r.data.summary.currentWeight === 30);
 check("food cost by item listed", Array.isArray(r.data.byFood) && r.data.byFood.length === 3, `items ${r.data.byFood?.length}`);
 
 r = await api("GET", `/animals/000000000000000000000000`);

@@ -413,6 +413,8 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   const missing = new Set();
   const byFood = new Map();
   const daily = [];
+  // One cost record per stretch of days on the same ration. A ration change starts a new record.
+  const periods = [];
   let foodCost = 0;
   let fodderCost = 0;
   let days = 0;
@@ -420,12 +422,36 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   for (let key = startKey; key <= endKey; key = nextKey(key)) {
     days += 1;
     const weight = weightAt(weights, key);
-    const lines = priceLines(versionAt(versions, key)?.items ?? [], weight, key, pricing, missing);
+    const version = versionAt(versions, key);
+    const lines = priceLines(version?.items ?? [], weight, key, pricing, missing);
     // Fodder is its own cost, so food here is ingredients and concentrated feed only (no double count).
     const dayFodder = lines.filter((line) => line.group === "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
     const dayFood = lines.filter((line) => line.group !== "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
     foodCost += dayFood;
     fodderCost += dayFodder;
+
+    if (withDaily) {
+      const rationFrom = version ? version.key : null;
+      let current = periods[periods.length - 1];
+      if (!current || current.rationFrom !== rationFrom) {
+        current = {
+          rationFrom,
+          from: key,
+          to: key,
+          days: 0,
+          ration: lines.map((line) => ({ name: line.name, kgPer100kg: line.kgPer100kg })),
+          foodCost: 0,
+          fodderCost: 0,
+          extraCost: 0,
+        };
+        periods.push(current);
+      }
+      current.to = key;
+      current.days += 1;
+      current.foodCost += dayFood;
+      current.fodderCost += dayFodder;
+      current.extraCost += DAILY_EXTRA_COST;
+    }
 
     for (const line of lines) {
       const id = `${line.kind}:${line.kind === "meal" ? line.mealId : line.name}`;
@@ -457,6 +483,17 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   const dailyFood = endLines.filter((line) => line.group !== "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
   const extraCost = DAILY_EXTRA_COST * days;
 
+  // Each record's cost and the running total, starting from the buying price.
+  let running = buyingPrice;
+  for (const period of periods) {
+    period.foodCost = round2(period.foodCost);
+    period.fodderCost = round2(period.fodderCost);
+    period.extraCost = round2(period.extraCost);
+    period.cost = round2(period.foodCost + period.fodderCost + period.extraCost);
+    running = round2(running + period.cost);
+    period.totalTillDate = running;
+  }
+
   return {
     weight: endWeight,
     ration: { effectiveFrom: endVersion ? endVersion.key : null, items: endLines },
@@ -477,7 +514,7 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
     },
     byFood: [...byFood.values()].map((row) => ({ ...row, kg: round2(row.kg), cost: round2(row.cost) })),
     missingPrices: [...missing],
-    ...(withDaily ? { daily } : {}),
+    ...(withDaily ? { daily, periods } : {}),
   };
 }
 
