@@ -104,7 +104,8 @@ check("read goat ration", r.data.ration?.items?.length === 2);
 // Goat is 28 kg: grass 20 kg/100 kg = 5.6 kg x 5 = 28 kg x 5 taka; bran 2 kg/100 kg = 0.56 kg x 32 = 17.92; food 45.92 + 50 extra = 95.92.
 check("daily cost at 28 kg (grass 5/kg, bran 32/kg, +50)", Math.abs(r.data.summary.dailyCost - 95.92) < 0.01, `daily ${r.data.summary.dailyCost}`);
 check("days on feed counted from buying date", r.data.summary.daysOnFeed >= 1, `days ${r.data.summary.daysOnFeed}`);
-check("total cost = buying price + food so far + 50 x days", Math.abs(r.data.summary.totalCost - (9000 + r.data.summary.foodCost + 50 * r.data.summary.daysOnFeed)) < 0.05, `total ${r.data.summary.totalCost}`);
+check("total cost = food cost + extra cost + fodder cost", Math.abs(r.data.summary.totalCost - (r.data.summary.foodCost + 50 * r.data.summary.daysOnFeed + r.data.summary.fodderCost)) < 0.05, `total ${r.data.summary.totalCost}`);
+check("item costs add up to food + fodder, each counted once", Math.abs(r.data.byFood.reduce((s, row) => s + row.cost, 0) - (r.data.summary.foodCost + r.data.summary.fodderCost)) < 0.05, `items ${r.data.byFood.reduce((s, row) => s + row.cost, 0)}`);
 r = await api("GET", `/rations?animalId=${animalId}`);
 check("each animal has its own ration (sold cow empty)", r.data.ration?.items?.length === 0);
 r = await api("PUT", "/rations", { animalId, items: [{ kind: "ingredient", ingredient: "Rice bran", kgPer100kg: 1 }] });

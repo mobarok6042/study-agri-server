@@ -421,9 +421,10 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
     days += 1;
     const weight = weightAt(weights, key);
     const lines = priceLines(versionAt(versions, key)?.items ?? [], weight, key, pricing, missing);
-    const dayFood = lines.reduce((sum, line) => sum + line.costPerDay, 0);
-    foodCost += dayFood;
+    // Fodder is its own cost, so food here is ingredients and concentrated feed only (no double count).
     const dayFodder = lines.filter((line) => line.group === "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
+    const dayFood = lines.filter((line) => line.group !== "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
+    foodCost += dayFood;
     fodderCost += dayFodder;
 
     for (const line of lines) {
@@ -442,8 +443,8 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
         feedCost: round2(dayFood),
         fodderCost: round2(dayFodder),
         extra: DAILY_EXTRA_COST,
-        total: round2(dayFood + DAILY_EXTRA_COST),
-        totalSoFar: round2(buyingPrice + foodCost + DAILY_EXTRA_COST * days),
+        total: round2(dayFood + dayFodder + DAILY_EXTRA_COST),
+        totalSoFar: round2(foodCost + fodderCost + DAILY_EXTRA_COST * days),
       });
     }
   }
@@ -452,7 +453,8 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   const endWeight = weightAt(weights, endKey);
   const endVersion = versionAt(versions, endKey);
   const endLines = priceLines(endVersion?.items ?? [], endWeight, endKey, pricing, missing);
-  const dailyFood = endLines.reduce((sum, line) => sum + line.costPerDay, 0);
+  const dailyFodder = endLines.filter((line) => line.group === "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
+  const dailyFood = endLines.filter((line) => line.group !== "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
   const extraCost = DAILY_EXTRA_COST * days;
 
   return {
@@ -464,11 +466,12 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
       foodCost: round2(foodCost),
       fodderCost: round2(fodderCost),
       extraCost,
-      totalCost: round2(buyingPrice + foodCost + extraCost),
+      // Total cost = food cost + extra cost + fodder cost. The buying price is not part of it.
+      totalCost: round2(foodCost + fodderCost + extraCost),
       extraPerDay: DAILY_EXTRA_COST,
       foodPerDay: round2(dailyFood),
-      fodderPerDay: round2(endLines.filter((line) => line.group === "fodder").reduce((sum, line) => sum + line.costPerDay, 0)),
-      dailyCost: round2(dailyFood + DAILY_EXTRA_COST),
+      fodderPerDay: round2(dailyFodder),
+      dailyCost: round2(dailyFood + dailyFodder + DAILY_EXTRA_COST),
       feedKgPerDay: round2(endLines.reduce((sum, line) => sum + line.kgPerDay, 0)),
       currentWeight: endWeight,
     },
