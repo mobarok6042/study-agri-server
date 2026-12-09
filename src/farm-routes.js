@@ -203,6 +203,12 @@ farmRouter.post("/animals", ...guard, async (req, res) => {
     }
   }
 
+  // Extra cost per day: optional on the form (defaults to 50); 0 or more.
+  const extraInput = body.extraPerDay === undefined || body.extraPerDay === "" ? DEFAULT_EXTRA_PER_DAY : num(body.extraPerDay);
+  if (!Number.isFinite(extraInput) || extraInput < 0) {
+    return res.status(400).json({ error: "Enter the extra cost per day (0 or more)" });
+  }
+
   const animal = {
     farmId: req.farm._id,
     type,
@@ -211,6 +217,7 @@ farmRouter.post("/animals", ...guard, async (req, res) => {
     breed,
     buyingDate,
     buyingPrice,
+    extraPerDay: extraInput,
     weight: liveWeight,
     weights: [{ date: buyingDate, kg: liveWeight }],
     age: Number.isFinite(age) && age >= 0 ? age : null,
@@ -243,10 +250,32 @@ farmRouter.post("/animals/:id/sell", ...guard, async (req, res) => {
   res.json({ ok: true });
 });
 
+// Changes one cattle's extra cost per day. Like ingredient prices, the new value applies to every day
+// on feed, so the cattle's cost updates right away. Sold cattle keep their final cost.
+farmRouter.put("/animals/:id/extra", ...guard, async (req, res) => {
+  const animal = await farmAnimal(req, req.params.id);
+  if (!animal) return res.status(404).json({ error: "Animal not found" });
+  if (animal.status !== "active") return res.status(400).json({ error: "Sold cattle cannot change the extra cost" });
+  const extraPerDay = num(req.body?.extraPerDay);
+  if (!Number.isFinite(extraPerDay) || extraPerDay < 0) {
+    return res.status(400).json({ error: "Enter the extra cost per day (0 or more)" });
+  }
+  await farmsDb.collection("animals").updateOne({ _id: animal._id, farmId: req.farm._id }, { $set: { extraPerDay } });
+  res.json({ ok: true, extraPerDay });
+});
+
 // ---------- Ration, weight and cost (per animal) ----------
 
-// Extra cost per animal per day on top of food, in taka.
-const DAILY_EXTRA_COST = 50;
+// Extra cost per day on top of food, in taka. Each cattle has its own value (set when it is added, and
+// changed on its page). Cattle saved before this setting existed use the default.
+const DEFAULT_EXTRA_PER_DAY = 50;
+
+function extraPerDayOf(animal) {
+  const value = animal.extraPerDay;
+  return value !== undefined && value !== null && Number.isFinite(Number(value)) && Number(value) >= 0
+    ? Number(value)
+    : DEFAULT_EXTRA_PER_DAY;
+}
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -290,22 +319,18 @@ async function loadPricing(farmId) {
   };
 }
 
-// Price of an ingredient on a day: the newest price dated on or before that day.
-// Days before its first price use the first price.
+// Price used to cost an ingredient: its current price (the newest dated price saved). Every day of every
+// cattle that uses it is costed at this price, so a price change updates those costs right away.
+// The dated price history is kept for the price chart and is only a fallback here.
+// `key` (the day) is accepted for callers but does not change the price.
 function ingredientPriceOn(pricing, name, key) {
-  const history = pricing.historyByName.get(name) ?? [];
-  let price = null;
-  for (const entry of history) {
-    if (entry.key <= key) price = entry.price;
-    else break;
-  }
-  if (price !== null) return price;
-  if (history.length) return history[0].price;
   const current = pricing.ingredientsByName.get(name);
-  return current ? current.pricePerKg : null;
+  if (current && typeof current.pricePerKg === "number") return current.pricePerKg;
+  const history = pricing.historyByName.get(name) ?? [];
+  return history.length ? history[history.length - 1].price : null;
 }
 
-// Cost per kg of a concentrated feed on a day, from its ingredients' prices that day.
+// Cost per kg of a concentrated feed, from its ingredients' current prices.
 // Returns null, and records the names, if an ingredient has no price.
 function mealCostOn(meal, pricing, key, missing) {
   let cost = 0;
@@ -400,7 +425,7 @@ function priceLines(items, weight, key, pricing, missing) {
 }
 
 // Cost of one animal, counted day by day from its buying day to today (or to its sale day).
-// Each day uses that day's weight, the ration in force that day, and that day's prices.
+// Each day uses that day's weight and the ration in force that day, priced at the current ingredient prices.
 //   daily cost  = food for the day + 50 taka
 //   total cost  = buying price + food so far + 50 taka x days on feed
 function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
@@ -410,6 +435,7 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   const startKey = keyOf(animal.buyingDate);
   const endKey = keyOf(animal.soldAt ?? new Date());
   const buyingPrice = animal.buyingPrice ?? 0;
+  const extraPerDay = extraPerDayOf(animal);
   const missing = new Set();
   const byFood = new Map();
   const daily = [];
@@ -450,7 +476,7 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
       current.days += 1;
       current.foodCost += dayFood;
       current.fodderCost += dayFodder;
-      current.extraCost += DAILY_EXTRA_COST;
+      current.extraCost += extraPerDay;
     }
 
     for (const line of lines) {
@@ -468,9 +494,9 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
         feedKg: round2(lines.reduce((sum, line) => sum + line.kgPerDay, 0)),
         feedCost: round2(dayFood),
         fodderCost: round2(dayFodder),
-        extra: DAILY_EXTRA_COST,
-        total: round2(dayFood + dayFodder + DAILY_EXTRA_COST),
-        totalSoFar: round2(buyingPrice + foodCost + fodderCost + DAILY_EXTRA_COST * days),
+        extra: extraPerDay,
+        total: round2(dayFood + dayFodder + extraPerDay),
+        totalSoFar: round2(buyingPrice + foodCost + fodderCost + extraPerDay * days),
       });
     }
   }
@@ -481,7 +507,7 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
   const endLines = priceLines(endVersion?.items ?? [], endWeight, endKey, pricing, missing);
   const dailyFodder = endLines.filter((line) => line.group === "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
   const dailyFood = endLines.filter((line) => line.group !== "fodder").reduce((sum, line) => sum + line.costPerDay, 0);
-  const extraCost = DAILY_EXTRA_COST * days;
+  const extraCost = extraPerDay * days;
 
   // Each record's cost and the running total, starting from the buying price.
   let running = buyingPrice;
@@ -505,10 +531,10 @@ function costReport(animal, rationDoc, pricing, { withDaily = false } = {}) {
       extraCost,
       // Total cost = every cost: buying price + food + fodder + extra. Food and fodder never overlap.
       totalCost: round2(buyingPrice + foodCost + fodderCost + extraCost),
-      extraPerDay: DAILY_EXTRA_COST,
+      extraPerDay,
       foodPerDay: round2(dailyFood),
       fodderPerDay: round2(dailyFodder),
-      dailyCost: round2(dailyFood + dailyFodder + DAILY_EXTRA_COST),
+      dailyCost: round2(dailyFood + dailyFodder + extraPerDay),
       feedKgPerDay: round2(endLines.reduce((sum, line) => sum + line.kgPerDay, 0)),
       currentWeight: endWeight,
     },
