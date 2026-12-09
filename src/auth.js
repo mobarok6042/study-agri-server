@@ -41,8 +41,9 @@ export const auth = betterAuth({
     // Reset links expire after one hour.
     resetPasswordTokenExpiresIn: 3600,
     sendResetPassword: async ({ user, url }) => {
-      // Not awaited: the reply must take the same time whether or not the account exists.
-      void sendPasswordResetEmail({ to: user.email, name: user.name, link: url });
+      // Awaited: on Vercel the function can be frozen as soon as the reply is sent, so an email
+      // still in flight would never go out. sendPasswordResetEmail never throws.
+      await sendPasswordResetEmail({ to: user.email, name: user.name, link: url });
     },
   },
   socialProviders: {

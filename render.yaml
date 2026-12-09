@@ -31,3 +31,11 @@ services:
         sync: false
       - key: IMGBB_API_KEY
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: Study Agri
+      - key: CONTACT_TO_EMAIL
+        sync: false

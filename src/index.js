@@ -3,6 +3,7 @@ import express from "express";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth, mongoClient, ensureMongoConnected } from "./auth.js";
 import { farmRouter } from "./farm-routes.js";
+import { contactRouter } from "./contact-routes.js";
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -35,6 +36,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api", farmRouter);
+app.use("/api", contactRouter);
 
 // Example protected route: returns the signed-in user's stored record.
 app.get("/api/me", async (req, res) => {

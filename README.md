@@ -32,6 +32,8 @@ src/
 ├── env.js             Checks required environment variables before anything else starts
 ├── auth.js            Better Auth and MongoDB client setup
 ├── farm-routes.js     Farm, cattle, ration, ingredient, meal and photo routes and the cost engine
+├── contact-routes.js  Contact form endpoint (POST /api/contact)
+├── mailer.js          Brevo email sending (password reset, contact form)
 └── breeds.js          Allowed cattle and goat breeds
 scripts/               Smoke test and API test scripts (see Testing)
 vercel.json            Vercel serverless deployment
@@ -77,6 +79,10 @@ Copy `.env.example` to `.env` for local development. In production, set the same
 | `GOOGLE_CLIENT_ID` | For Google sign-in | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google OAuth client secret |
 | `IMGBB_API_KEY` | For photos | imgbb API key |
+| `BREVO_API_KEY` | For email | Brevo API key. Sends password reset links and contact messages |
+| `BREVO_SENDER_EMAIL` | For email | Sender address verified in Brevo |
+| `BREVO_SENDER_NAME` | No | Sender name shown in emails. Default `Study Agri` |
+| `CONTACT_TO_EMAIL` | For contact form | Inbox that receives contact form messages |
 | `PORT` | No | Port to listen on. Hosts usually set this for you |
 | `SMOKE_PASSWORD` | For tests | Password for the test user used by the scripts |
 
