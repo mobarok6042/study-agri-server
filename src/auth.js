@@ -2,6 +2,7 @@ import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { MongoClient } from "mongodb";
+import { sendPasswordResetEmail } from "./mailer.js";
 
 // One MongoDB client shared by the whole server.
 export const mongoClient = new MongoClient(process.env.MONGODB_URI);
@@ -37,6 +38,12 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    // Reset links expire after one hour.
+    resetPasswordTokenExpiresIn: 3600,
+    sendResetPassword: async ({ user, url }) => {
+      // Not awaited: the reply must take the same time whether or not the account exists.
+      void sendPasswordResetEmail({ to: user.email, name: user.name, link: url });
+    },
   },
   socialProviders: {
     google: {
