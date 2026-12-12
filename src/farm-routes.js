@@ -98,6 +98,40 @@ farmRouter.post("/farm", requireUser, async (req, res) => {
   res.status(201).json({ farm: { ...farm, _id: insertedId } });
 });
 
+// Replaces the farm's profile picture (dpImage) and/or cover photo (coverImage). Send only the one you change.
+// The image it replaces is removed from Cloudinary.
+farmRouter.put("/farm/images", ...guard, async (req, res) => {
+  const body = req.body ?? {};
+  const changes = [
+    ["dpImage", "dpImageDeleteUrl", body.dpImage],
+    ["coverImage", "coverImageDeleteUrl", body.coverImage],
+  ].filter(([, , image]) => image !== undefined);
+  if (changes.length === 0) return res.status(400).json({ error: "Choose a photo to update" });
+  if (changes.some(([, , image]) => !image || !String(image).startsWith(IMAGE_PREFIX))) {
+    return res.status(400).json({ error: "Photos must be image files" });
+  }
+
+  let uploaded;
+  try {
+    uploaded = await Promise.all(changes.map(([, , image]) => uploadPhoto(image)));
+  } catch (err) {
+    return res.status(502).json({ error: err.message });
+  }
+
+  const $set = {};
+  const replaced = [];
+  changes.forEach(([field, deleteField], i) => {
+    $set[field] = uploaded[i].url;
+    $set[deleteField] = uploaded[i].deleteUrl;
+    if (req.farm[deleteField]) replaced.push(req.farm[deleteField]);
+  });
+  await farmsDb.collection("farms").updateOne({ _id: req.farm._id }, { $set });
+  await Promise.all(replaced.map((ref) => deletePhoto(ref)));
+
+  const farm = await farmsDb.collection("farms").findOne({ _id: req.farm._id });
+  res.json({ farm });
+});
+
 // ---------- Cattle (cows and goats) ----------
 
 farmRouter.get("/animals", ...guard, async (req, res) => {
