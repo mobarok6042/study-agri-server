@@ -622,7 +622,9 @@ farmRouter.get("/animals/:id", ...guard, async (req, res) => {
   });
 });
 
-// Adds or replaces one cattle's photo. The image is hosted on imgbb; the old one is removed from imgbb.
+// Adds or replaces one cattle's photo. The image is hosted on imgbb.
+// When a photo is replaced, it is kept as previousPhoto so the detail page can show before and after.
+// Only one earlier photo is kept: the one it replaces is removed from imgbb.
 farmRouter.put("/animals/:id/photo", ...guard, async (req, res) => {
   const animal = await farmAnimal(req, req.params.id);
   if (!animal) return res.status(404).json({ error: "Animal not found" });
@@ -637,11 +639,14 @@ farmRouter.put("/animals/:id/photo", ...guard, async (req, res) => {
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
-  await farmsDb.collection("animals").updateOne(
-    { _id: animal._id },
-    { $set: { photo: uploaded.url, photoDeleteUrl: uploaded.deleteUrl } }
-  );
-  if (animal.photoDeleteUrl) await fetch(animal.photoDeleteUrl).catch(() => {});
+  const update = { photo: uploaded.url, photoDeleteUrl: uploaded.deleteUrl };
+  if (animal.photo) {
+    update.previousPhoto = { url: animal.photo, deleteUrl: animal.photoDeleteUrl ?? null, replacedAt: new Date() };
+  }
+  await farmsDb.collection("animals").updateOne({ _id: animal._id }, { $set: update });
+  if (animal.photo && animal.previousPhoto?.deleteUrl) {
+    await fetch(animal.previousPhoto.deleteUrl).catch(() => {});
+  }
   res.json({ photo: uploaded.url });
 });
 
