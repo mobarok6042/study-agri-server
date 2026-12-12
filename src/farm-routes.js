@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth, farmsDb } from "./auth.js";
 import { BREEDS } from "./breeds.js";
+import { uploadPhoto, deletePhoto } from "./photo-host.js";
 
 export const farmRouter = Router();
 
@@ -18,25 +19,6 @@ const parseType = (v) => (TYPES.includes(v) ? v : null);
 function parseDay(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ""));
   return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
-}
-
-// Uploads a base64 data URL to imgbb and returns its public link and delete link.
-async function uploadToImgbb(dataUrl) {
-  const key = process.env.IMGBB_API_KEY;
-  if (!key) throw new Error("Photo hosting is not configured (IMGBB_API_KEY missing)");
-
-  const form = new FormData();
-  form.append("image", dataUrl.slice(dataUrl.indexOf(",") + 1));
-
-  const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, {
-    method: "POST",
-    body: form,
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success) {
-    throw new Error(json?.error?.message || `Photo upload failed (${res.status})`);
-  }
-  return { url: json.data.url, deleteUrl: json.data.delete_url };
 }
 
 // Signed-in check. Sets req.userId from the Better Auth session.
@@ -91,13 +73,13 @@ farmRouter.post("/farm", requireUser, async (req, res) => {
     return res.status(409).json({ error: "You already have a farm" });
   }
 
-  // Photos go to imgbb; the farm record keeps only the public links.
+  // Photos go to Cloudinary; the farm record keeps only the public links.
   let dp = null;
   let cover = null;
   try {
     [dp, cover] = await Promise.all([
-      dpImage ? uploadToImgbb(dpImage) : null,
-      coverImage ? uploadToImgbb(coverImage) : null,
+      dpImage ? uploadPhoto(dpImage) : null,
+      coverImage ? uploadPhoto(coverImage) : null,
     ]);
   } catch (err) {
     return res.status(502).json({ error: err.message });
@@ -197,7 +179,7 @@ farmRouter.post("/animals", ...guard, async (req, res) => {
   let uploaded = null;
   if (photo) {
     try {
-      uploaded = await uploadToImgbb(photo);
+      uploaded = await uploadPhoto(photo);
     } catch (err) {
       return res.status(502).json({ error: err.message });
     }
@@ -622,9 +604,9 @@ farmRouter.get("/animals/:id", ...guard, async (req, res) => {
   });
 });
 
-// Adds or replaces one cattle's photo. The image is hosted on imgbb.
+// Adds or replaces one cattle's photo. The image is hosted on Cloudinary.
 // When a photo is replaced, it is kept as previousPhoto so the detail page can show before and after.
-// Only one earlier photo is kept: the one it replaces is removed from imgbb.
+// Only one earlier photo is kept: the one it replaces is removed from Cloudinary.
 farmRouter.put("/animals/:id/photo", ...guard, async (req, res) => {
   const animal = await farmAnimal(req, req.params.id);
   if (!animal) return res.status(404).json({ error: "Animal not found" });
@@ -635,7 +617,7 @@ farmRouter.put("/animals/:id/photo", ...guard, async (req, res) => {
 
   let uploaded;
   try {
-    uploaded = await uploadToImgbb(photo);
+    uploaded = await uploadPhoto(photo);
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
@@ -645,12 +627,12 @@ farmRouter.put("/animals/:id/photo", ...guard, async (req, res) => {
   }
   await farmsDb.collection("animals").updateOne({ _id: animal._id }, { $set: update });
   if (animal.photo && animal.previousPhoto?.deleteUrl) {
-    await fetch(animal.previousPhoto.deleteUrl).catch(() => {});
+    await deletePhoto(animal.previousPhoto.deleteUrl);
   }
   res.json({ photo: uploaded.url });
 });
 
-// Removes one cattle's photo (from the farm record and from imgbb).
+// Removes one cattle's photo (from the farm record and from Cloudinary).
 farmRouter.delete("/animals/:id/photo", ...guard, async (req, res) => {
   const animal = await farmAnimal(req, req.params.id);
   if (!animal) return res.status(404).json({ error: "Animal not found" });
@@ -658,7 +640,7 @@ farmRouter.delete("/animals/:id/photo", ...guard, async (req, res) => {
     { _id: animal._id },
     { $set: { photo: null, photoDeleteUrl: null } }
   );
-  if (animal.photoDeleteUrl) await fetch(animal.photoDeleteUrl).catch(() => {});
+  await deletePhoto(animal.photoDeleteUrl);
   res.json({ ok: true });
 });
 
@@ -861,7 +843,7 @@ farmRouter.delete("/meals/:id", ...guard, async (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Farm photo gallery (images hosted on imgbb) ----------
+// ---------- Farm photo gallery (images hosted on Cloudinary) ----------
 
 farmRouter.get("/photos", ...guard, async (req, res) => {
   const photos = await farmsDb
@@ -880,7 +862,7 @@ farmRouter.post("/photos", ...guard, async (req, res) => {
 
   let uploaded;
   try {
-    uploaded = await uploadToImgbb(image);
+    uploaded = await uploadPhoto(image);
   } catch (err) {
     return res.status(502).json({ error: err.message });
   }
@@ -903,8 +885,8 @@ farmRouter.delete("/photos/:id", ...guard, async (req, res) => {
   const photo = await photos.findOne({ _id: new ObjectId(req.params.id), farmId: req.farm._id });
   if (!photo) return res.status(404).json({ error: "Photo not found" });
 
-  // Remove it from imgbb as well (best effort), then from the farm record.
-  if (photo.deleteUrl) await fetch(photo.deleteUrl).catch(() => {});
+  // Remove it from Cloudinary as well (best effort), then from the farm record.
+  await deletePhoto(photo.deleteUrl);
   await photos.deleteOne({ _id: photo._id });
   res.json({ ok: true });
 });

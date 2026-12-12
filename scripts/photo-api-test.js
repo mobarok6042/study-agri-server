@@ -1,4 +1,4 @@
-// Photo gallery check: upload to imgbb, list, delete. Needs the server running:
+// Photo gallery check: upload to Cloudinary, list, delete. Needs the server running:
 //   node --env-file=.env scripts/photo-api-test.js
 import "dotenv/config";
 import { MongoClient } from "mongodb";
@@ -52,9 +52,9 @@ check("create temporary farm", r.status === 201, `status ${r.status}`);
 // A valid 1x1 PNG.
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 r = await api("POST", "/photos", { image: png });
-check("upload photo to imgbb", r.status === 201, r.status === 201 ? "" : r.data.error);
+check("upload photo to Cloudinary", r.status === 201, r.status === 201 ? "" : r.data.error);
 const photoId = r.data.photo?._id;
-check("photo has an imgbb link", /^https:\/\//.test(r.data.photo?.url ?? ""), r.data.photo?.url?.slice(0, 40));
+check("photo has a Cloudinary link", /^https:\/\//.test(r.data.photo?.url ?? ""), r.data.photo?.url?.slice(0, 40));
 
 r = await api("GET", "/photos");
 check("gallery lists the photo", r.data.photos?.some((p) => p._id === photoId), `count ${r.data.photos?.length}`);

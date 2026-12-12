@@ -1,6 +1,7 @@
 // Temporary check for the farm routes. Run with the server up: node --env-file=.env scripts/farm-api-test.js
 import "dotenv/config";
 import { MongoClient } from "mongodb";
+import { deletePhoto } from "../src/photo-host.js";
 
 const BASE = `http://localhost:${Number(process.env.PORT) || 4000}`;
 const ORIGIN = process.env.CLIENT_ORIGIN;
@@ -41,7 +42,7 @@ const farmBody = {
   ownerName: "Smoke Test",
   location: "Dhaka",
   description: "Test farm",
-  // No photo here: photo uploads are checked by scripts/photo-api-test.js (they go to imgbb).
+  // No photo here: photo uploads are checked by scripts/photo-api-test.js (they go to Cloudinary).
   dpImage: null,
   coverImage: null,
 };
@@ -224,9 +225,9 @@ check("farm saved in farms database", inFarms === 1, `farms db: ${inFarms}, user
 // Clean up test data
 const testFarm = await farmsDb.collection("farms").findOne({ ownerId: smoke.id });
 if (testFarm) {
-  // Remove the test photos from imgbb too.
+  // Remove the test photos from Cloudinary too.
   for (const del of [testFarm.dpImageDeleteUrl, testFarm.coverImageDeleteUrl]) {
-    if (del) await fetch(del).catch(() => {});
+    await deletePhoto(del);
   }
   for (const c of ["animals", "rations", "ingredients", "ingredientPrices", "meals"]) {
     await farmsDb.collection(c).deleteMany({ farmId: testFarm._id });

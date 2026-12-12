@@ -78,7 +78,7 @@ try {
   });
   check("user A saves an ingredient price", r.status === 200, `status ${r.status}`);
 
-  // Gallery photo and a concentrated feed for A, inserted directly (photo upload needs imgbb).
+  // Gallery photo and a concentrated feed for A, inserted directly (photo upload needs Cloudinary).
   const farmA = (await call("GET", "/api/farm", { cookie: cookieA })).data.farm;
   const photoA = await farmsDb.collection("photos").insertOne({
     farmId: new ObjectId(farmA._id),

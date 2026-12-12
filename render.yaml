@@ -29,7 +29,7 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: IMGBB_API_KEY
+      - key: CLOUDINARY_URL
         sync: false
       - key: BREVO_API_KEY
         sync: false

@@ -1,8 +1,9 @@
 // Checks the before and after photo of one cattle. Creates a temporary account, farm and cow, replaces the
-// cow's photo twice, and deletes everything it created (including the images on imgbb). Run with the server up:
+// cow's photo twice, and deletes everything it created (including the images on Cloudinary). Run with the server up:
 //   node --env-file=.env scripts/cattle-photo-check.js
 import "dotenv/config";
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
+import { deletePhoto } from "../src/photo-host.js";
 
 const PORT = Number(process.env.PORT) || 4000;
 const BASE = `http://localhost:${PORT}`;
@@ -33,7 +34,7 @@ const farmsDb = mongo.db(process.env.FARMS_DB || "farms");
 const userDb = mongo.db(process.env.MONGODB_DB);
 
 let userId = null;
-const imgbbDeleteUrls = [];
+const photoDeleteRefs = [];
 
 try {
   await call("POST", "/api/auth/sign-up/email", null, { name: "Photo Check", email, password: PASSWORD });
@@ -85,14 +86,14 @@ try {
   check("removing the current photo clears it", animal.photo === null);
   check("removing the current photo keeps the before photo", animal.previousPhoto?.url === secondUrl);
 
-  // Collect imgbb delete links for everything uploaded, so cleanup can remove the images.
-  const docs = await farmsDb.collection("animals").find({ _id: cow }).toArray();
+  // Collect photo delete references for everything uploaded, so cleanup can remove the images.
+  const docs = await farmsDb.collection("animals").find({ _id: new ObjectId(cow) }).toArray();
   for (const d of docs) {
-    if (d.photoDeleteUrl) imgbbDeleteUrls.push(d.photoDeleteUrl);
-    if (d.previousPhoto?.deleteUrl) imgbbDeleteUrls.push(d.previousPhoto.deleteUrl);
+    if (d.photoDeleteUrl) photoDeleteRefs.push(d.photoDeleteUrl);
+    if (d.previousPhoto?.deleteUrl) photoDeleteRefs.push(d.previousPhoto.deleteUrl);
   }
 } finally {
-  for (const url of imgbbDeleteUrls) await fetch(url).catch(() => {});
+  for (const ref of photoDeleteRefs) await deletePhoto(ref);
   const farm = userId ? await farmsDb.collection("farms").findOne({ ownerId: userId }) : null;
   if (farm) {
     for (const name of (await farmsDb.listCollections().toArray()).map((c) => c.name)) {

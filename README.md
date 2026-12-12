@@ -20,7 +20,7 @@ This repository is the Express backend. The web app is in [study-agri-client](ht
 - Express 5
 - Better Auth 1.x with the MongoDB adapter
 - MongoDB (MongoDB Atlas recommended)
-- imgbb for photo hosting
+- Cloudinary for photo hosting
 
 Two MongoDB databases are used: one for sign-in data (`MONGODB_DB`, default `user`) and one for farm data (`FARMS_DB`, default `farms`).
 
@@ -47,7 +47,7 @@ render.yaml            Render blueprint (alternative deployment)
 - Node.js 20 or newer
 - A MongoDB Atlas cluster, with your IP address allowed under Network Access
 - A Google OAuth client, if you want Google sign-in
-- An imgbb API key, if you want photo uploads
+- A Cloudinary account (free plan is fine), if you want photo uploads
 
 ### Install and run
 
@@ -78,7 +78,7 @@ Copy `.env.example` to `.env` for local development. In production, set the same
 | `CLIENT_ORIGIN` | Yes | Client origin allowed to make authenticated requests |
 | `GOOGLE_CLIENT_ID` | For Google sign-in | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google OAuth client secret |
-| `IMGBB_API_KEY` | For photos | imgbb API key |
+| `CLOUDINARY_URL` | For photos | `cloudinary://<api_key>:<api_secret>@<cloud_name>`, from the Cloudinary dashboard |
 | `BREVO_API_KEY` | For email | Brevo API key. Sends password reset links and contact messages |
 | `BREVO_SENDER_EMAIL` | For email | Sender address verified in Brevo |
 | `BREVO_SENDER_NAME` | No | Sender name shown in emails. Default `Study Agri` |
@@ -130,7 +130,7 @@ node --env-file=.env scripts/price-api-test.js
 node --env-file=.env scripts/photo-api-test.js
 ```
 
-The scripts use a test account (`smoke@example.com`, password from `SMOKE_PASSWORD`) and clean up the records they create. They use `PORT` to find the server, so set it if the server is not on the default port. The photo script needs a valid `IMGBB_API_KEY`.
+The scripts use a test account (`smoke@example.com`, password from `SMOKE_PASSWORD`) and clean up the records they create. They use `PORT` to find the server, so set it if the server is not on the default port. The photo scripts need a valid `CLOUDINARY_URL`.
 
 ## Deployment
 
@@ -146,7 +146,7 @@ On either host:
 
 - Never commit `.env` or any file containing secrets. `.gitignore` excludes them.
 - Rotate any secret that has been shared in chat, email or a screenshot.
-- Photos are stored on imgbb. Only the image URL and the delete URL are saved in MongoDB.
+- Photos are stored on Cloudinary (folder `study-agri`). Only the image URL and a delete reference (`cloudinary:<public_id>`) are saved in MongoDB. Photos uploaded earlier to imgbb keep working; their delete field holds the old imgbb link.
 
 ## Author
 
