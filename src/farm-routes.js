@@ -132,6 +132,43 @@ farmRouter.put("/farm/images", ...guard, async (req, res) => {
   res.json({ farm });
 });
 
+// Farm totals for the farm details page. Sold cattle use the same cost engine as the cattle pages, so the
+// profit here matches the sold cattle page.
+farmRouter.get("/farm/summary", ...guard, async (req, res) => {
+  const animals = await farmsDb.collection("animals").find({ farmId: req.farm._id }).toArray();
+  const [rations, pricing] = await Promise.all([
+    farmsDb
+      .collection("rations")
+      .find({ farmId: req.farm._id, animalId: { $in: animals.map((a) => a._id) } })
+      .toArray(),
+    loadPricing(req.farm._id),
+  ]);
+  const docByAnimal = new Map(rations.map((r) => [String(r.animalId), r]));
+
+  const counts = { total: animals.length, active: 0, sold: 0, activeCows: 0, activeGoats: 0 };
+  let totalSellingPrice = 0;
+  let totalProfit = 0;
+  for (const a of animals) {
+    if (a.status === "sold") {
+      const cost = costReport(a, docByAnimal.get(String(a._id)), pricing).summary.totalCost;
+      const price = Number(a.price) || 0;
+      counts.sold += 1;
+      totalSellingPrice += price;
+      totalProfit += price - cost;
+    } else {
+      counts.active += 1;
+      if (a.type === "cow") counts.activeCows += 1;
+      if (a.type === "goat") counts.activeGoats += 1;
+    }
+  }
+
+  res.json({
+    counts,
+    totalSellingPrice: round2(totalSellingPrice),
+    totalProfit: round2(totalProfit),
+  });
+});
+
 // ---------- Cattle (cows and goats) ----------
 
 farmRouter.get("/animals", ...guard, async (req, res) => {
@@ -879,19 +916,26 @@ farmRouter.delete("/meals/:id", ...guard, async (req, res) => {
 
 // ---------- Farm photo gallery (images hosted on Cloudinary) ----------
 
+// Photos saved before visibility existed count as private.
+const visibilityOf = (photo) => (photo.visibility === "public" ? "public" : "private");
+
 farmRouter.get("/photos", ...guard, async (req, res) => {
   const photos = await farmsDb
     .collection("photos")
     .find({ farmId: req.farm._id })
     .sort({ createdAt: -1 })
     .toArray();
-  res.json({ photos });
+  res.json({ photos: photos.map((p) => ({ ...p, visibility: visibilityOf(p) })) });
 });
 
 farmRouter.post("/photos", ...guard, async (req, res) => {
   const image = req.body?.image;
   if (!image || !String(image).startsWith(IMAGE_PREFIX)) {
     return res.status(400).json({ error: "Choose an image file" });
+  }
+  const visibility = req.body?.visibility ?? "private";
+  if (visibility !== "public" && visibility !== "private") {
+    return res.status(400).json({ error: "Visibility must be public or private" });
   }
 
   let uploaded;
@@ -905,6 +949,7 @@ farmRouter.post("/photos", ...guard, async (req, res) => {
     farmId: req.farm._id,
     url: uploaded.url,
     deleteUrl: uploaded.deleteUrl,
+    visibility,
     createdAt: new Date(),
   };
   const { insertedId } = await farmsDb.collection("photos").insertOne(photo);
@@ -923,4 +968,34 @@ farmRouter.delete("/photos/:id", ...guard, async (req, res) => {
   await deletePhoto(photo.deleteUrl);
   await photos.deleteOne({ _id: photo._id });
   res.json({ ok: true });
+});
+
+// Public photos from every farm, for signed-in users. Only what a viewer needs is returned:
+// no delete references, so nobody can remove another farm's photo.
+farmRouter.get("/community/photos", requireUser, async (req, res) => {
+  const photos = await farmsDb
+    .collection("photos")
+    .find({ visibility: "public" })
+    .sort({ createdAt: -1 })
+    .limit(120)
+    .toArray();
+  const farmIds = [...new Set(photos.map((p) => String(p.farmId)))].map((id) => new ObjectId(id));
+  const farms = await farmsDb
+    .collection("farms")
+    .find({ _id: { $in: farmIds } })
+    .project({ farmName: 1, ownerId: 1 })
+    .toArray();
+  const farmById = new Map(farms.map((f) => [String(f._id), f]));
+  res.json({
+    photos: photos.map((p) => {
+      const farm = farmById.get(String(p.farmId));
+      return {
+        _id: p._id,
+        url: p.url,
+        createdAt: p.createdAt,
+        farmName: farm?.farmName ?? "Farm",
+        mine: farm?.ownerId === req.userId,
+      };
+    }),
+  });
 });
